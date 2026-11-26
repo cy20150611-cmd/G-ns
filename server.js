@@ -923,9 +923,27 @@ const VERSION = (() => {
   try { walk(path.join(__dirname, 'public')); h.update(fs.readFileSync(__filename)); } catch {}
   return h.digest('hex').slice(0, 12);
 })();
+// the old address (g-ns.onrender.com) sends everyone to the new one when REDIRECT_TO is set
+const REDIRECT_TO = (process.env.REDIRECT_TO || '').replace(/\/+$/, '');
+const MOVED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gun Bloodshot moved</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#fff;
+font-family:system-ui,sans-serif;text-align:center}img{width:120px;border-radius:24px}a{color:#ff4d4d;font-weight:800;font-size:20px}</style></head>
+<body><div><img src="${REDIRECT_TO}/icons/icon-192.png" alt=""><h1>Gun Bloodshot has a new home!</h1>
+<p><a href="${REDIRECT_TO}/">${REDIRECT_TO.replace('https://', '')}</a></p>
+<p style="opacity:.8">Taking you there… If you installed the app, install it again from the new link.</p></div>
+<script>try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()))}catch(e){}
+setTimeout(function(){location.replace(${JSON.stringify(REDIRECT_TO + '/')})},2500)</script></body></html>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const urlPath = decodeURIComponent(url.pathname);
+  if (REDIRECT_TO) {
+    if (urlPath === '/' || urlPath === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+      return res.end(MOVED_PAGE);
+    }
+    res.writeHead(301, { Location: REDIRECT_TO + req.url });
+    return res.end();
+  }
 
   if (urlPath === '/api/version') return json(res, 200, { v: VERSION });
   if (urlPath === '/api/rooms') {
@@ -975,6 +993,7 @@ const server = http.createServer((req, res) => {
 // ---------- WebSocket ----------
 const wss = new WebSocketServer({ server });
 wss.on('connection', ws => {
+  if (REDIRECT_TO) { ws.close(); return; }
   let room = null, p = null;
   ws.on('message', raw => {
     let msg;

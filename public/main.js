@@ -4,6 +4,7 @@ import { texture, skyTexture } from './textures.js';
 import { ViewModel, Avatar, loadGunModels, loadedModels, grenadeModel, buildGun } from './models.js';
 import { buildModel } from './armory.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { pickQuality, loadManifest, surfaceFor, loadSurface, tintColor, loadSky, createComposer, Decals, Weather } from './graphics.js';
 import * as SFX from './audio.js';
 
 const G = window.GNS;
@@ -24,16 +25,19 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const nowS = () => performance.now() / 1000;
 
 // ---------- settings ----------
-const settings = Object.assign({ sens: 1, fov: 75, vol: 0.8, device: 'auto' }, store.get('gns-settings', {}));
+const settings = Object.assign({ sens: 1, fov: 75, vol: 0.8, device: 'auto', gfx: 'auto' }, store.get('gns-settings', {}));
 SFX.setVolume(settings.vol);
 
 // load custom .glb gun models first (if any were added)
 await Promise.race([loadGunModels(), new Promise(r => setTimeout(r, 4000))]);
+const texManifest = await loadManifest();
 
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const phone = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1 : 1.5));
+const quality = pickQuality(settings.gfx, phone);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 1 : quality === 'ultra' ? 2 : 1.5));
+const aniso = Math.min(renderer.capabilities.getMaxAnisotropy(), quality === 'low' ? 4 : quality === 'ultra' ? 16 : 8);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -50,7 +54,8 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
 sun.position.set(30, 55, 18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
+const shadowRes = quality === 'low' ? 1024 : quality === 'ultra' ? 4096 : 2048;
+sun.shadow.mapSize.set(shadowRes, shadowRes);
 Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 140 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -68,9 +73,14 @@ const envTex = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(
 vmScene.environment = envTex;
 vmScene.environmentIntensity = 0.9;
 vmScene.add(viewModel.root);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const post = createComposer(renderer, scene, camera, vmScene, vmCamera, quality);
+const decals = new Decals(scene);
+const weather = new Weather(scene);
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
+  if (post) post.setSize(innerWidth, innerHeight);
   camera.aspect = vmCamera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   vmCamera.updateProjectionMatrix();
@@ -88,6 +98,8 @@ function worldUV(geo, ox, oy, oz, scale) {
     uv.setXY(i, u / scale, v / scale);
   }
 }
+const BLOOM = { yard: [0.22, 0.9], desert: [0.38, 0.82], neon: [0.95, 0.5], snow: [0.18, 0.92] };
+let skyEnv = null;
 function buildMap(id) {
   if (mapId === id) return;
   mapId = id;
@@ -97,39 +109,80 @@ function buildMap(id) {
     scene.remove(mapGroup);
     mapGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
+  decals.clear();
   mapGroup = new THREE.Group();
   const th = map.theme;
+  const skyInfo = texManifest.skies[id];
+  // placeholder sky until the real one has loaded
   scene.background = skyTexture(th.sky);
-  scene.fog = new THREE.Fog(th.fog, th.night ? 30 : 45, th.night ? 110 : 150);
+  scene.environment = null;
+  const fogColor = skyInfo ? skyInfo.fog : th.fog;
+  scene.fog = new THREE.Fog(fogColor, th.night ? 40 : 70, th.night ? 150 : 230);
   sun.color.set(th.sun);
-  sun.intensity = th.sunI;
-  hemi.intensity = th.hemi;
+  sun.intensity = th.sunI * (th.night ? 0.55 : 1);
+  hemi.intensity = th.hemi * 0.6;
   hemi.color.set(th.night ? '#8a7bd6' : '#dcecff');
   hemi.groundColor.set(th.night ? '#2a1640' : '#4a4434');
   renderer.toneMappingExposure = th.night ? 1.25 : 1;
+  // point the sun the same way as the sun in the sky picture, so shadows match
+  if (skyInfo) {
+    const d = new THREE.Vector3(...skyInfo.sun);
+    if (th.night) d.set(-0.35, 0.85, 0.4);
+    d.y = Math.max(d.y, 0.32);
+    d.normalize();
+    sun.position.copy(d.multiplyScalar(75));
+  }
+  if (post) post.setBloom(...(BLOOM[id] || BLOOM.yard));
+  loadSky(id, quality).then(tex => {
+    if (!tex || mapId !== id) return;
+    scene.background = tex;
+    scene.backgroundIntensity = th.night ? 1.1 : 1.25;
+    if (skyEnv) skyEnv.dispose();
+    skyEnv = pmrem.fromEquirectangular(tex).texture;
+    scene.environment = skyEnv;
+    scene.environmentIntensity = th.night ? 0.45 : id === 'desert' ? 1.05 : 0.75;
+  });
+
   const mats = new Map();
   for (const b of map.boxes) {
     const geo = new THREE.BoxGeometry(b.w, b.h, b.d);
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2, cz = b.z + b.d / 2;
-    if (b.kind !== 'crate' && b.kind !== 'neon') worldUV(geo, cx, cy, cz, b.kind === 'ground' ? 6 : 2.5);
-    const key = b.kind + b.c;
+    const surf = surfaceFor(b, id);
+    if (b.kind !== 'crate' && b.kind !== 'neon') worldUV(geo, cx, cy, cz, surf ? surf.tile : b.kind === 'ground' ? 6 : 2.5);
+    const key = surf ? `${surf.id}|${surf.gray ? 'g' : ''}|${b.c}` : b.kind + b.c;
     if (!mats.has(key)) {
       let m;
-      if (b.kind === 'neon') m = new THREE.MeshStandardMaterial({ color: b.c, emissive: b.c, emissiveIntensity: 2.2, roughness: 0.4 });
-      else if (b.kind === 'ice') m = new THREE.MeshStandardMaterial({ map: texture('ice', b.c), roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
+      if (b.kind === 'neon') m = new THREE.MeshStandardMaterial({ color: b.c, emissive: b.c, emissiveIntensity: 2.6, roughness: 0.4 });
+      else if (b.kind === 'ice') m = new THREE.MeshStandardMaterial({ map: texture('ice', b.c), roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.8 });
       else m = new THREE.MeshStandardMaterial({ map: texture(b.kind, b.c), roughness: b.kind === 'metal' ? 0.55 : 0.92, metalness: b.kind === 'metal' ? 0.35 : 0 });
       mats.set(key, m);
+      if (surf) {
+        // swap in the photo-scanned textures as soon as they arrive
+        loadSurface(surf, quality, aniso).then(({ map: tex, normalMap, arm }) => {
+          if (!tex || mapId !== id) return;
+          m.map = tex;
+          m.color.copy(tintColor(surf));
+          if (normalMap) { m.normalMap = normalMap; m.normalScale.set(1.15, 1.15); }
+          if (arm) {
+            m.aoMap = arm; m.aoMapIntensity = 1;
+            m.roughnessMap = arm; m.roughness = 1;
+            if (surf.metal) { m.metalnessMap = arm; m.metalness = 0.85; } else m.metalness = 0;
+          }
+          m.needsUpdate = true;
+        });
+      }
     }
     const mesh = new THREE.Mesh(geo, mats.get(key));
     mesh.position.set(cx, cy, cz);
     mesh.receiveShadow = true;
     mesh.castShadow = b.kind !== 'ground' && b.kind !== 'neon';
+    mesh.userData.box = b;
     mapGroup.add(mesh);
   }
   // neon lights for the neon map
   if (th.night) {
-    for (const b of map.boxes.filter(b => b.kind === 'neon').slice(0, 8)) {
-      const l = new THREE.PointLight(b.c, 12, 16);
+    for (const b of map.boxes.filter(b => b.kind === 'neon').slice(0, quality === 'low' ? 4 : 10)) {
+      const l = new THREE.PointLight(b.c, 14, 18);
       l.position.set(b.x + b.w / 2, b.y + 1, b.z + b.d / 2);
       mapGroup.add(l);
     }
@@ -142,6 +195,7 @@ function buildMap(id) {
   hillMesh.visible = false;
   mapGroup.add(hillMesh);
   scene.add(mapGroup);
+  weather.set(id, quality);
 }
 buildMap('yard');
 
@@ -615,10 +669,10 @@ function targets() {
   return list;
 }
 function castRay(o, d, range, inflate) {
-  let best = range, hit = null, wall = false;
+  let best = range, hit = null, wall = false, box = null;
   for (const b of mapBoxes) {
     const t = rayBoxT(o, d, b, best);
-    if (t < best) { best = t; wall = true; }
+    if (t < best) { best = t; wall = true; box = b; }
   }
   for (const t of targets()) {
     const p = t.pos, top = t.crouch ? 1.25 : 1.85;
@@ -627,7 +681,14 @@ function castRay(o, d, range, inflate) {
     if (th < best && th <= tb) { best = th; hit = { id: t.id, head: true }; wall = false; }
     else if (tb < best) { best = tb; hit = { id: t.id, head: false }; wall = false; }
   }
-  return { t: best, hit, wall: wall && best < range };
+  return { t: best, hit, wall: wall && best < range, box: wall ? box : null };
+}
+// which side of a box a point is on (for bullet holes)
+function boxNormal(b, p) {
+  const c = [[Math.abs(p.x - b.x), -1, 0, 0], [Math.abs(p.x - b.x - b.w), 1, 0, 0], [Math.abs(p.y - b.y), 0, -1, 0],
+    [Math.abs(p.y - b.y - b.h), 0, 1, 0], [Math.abs(p.z - b.z), 0, 0, -1], [Math.abs(p.z - b.z - b.d), 0, 0, 1]];
+  c.sort((u, v) => u[0] - v[0]);
+  return new THREE.Vector3(c[0][1], c[0][2], c[0][3]);
 }
 function startReload() {
   const w = WEAPONS[me.weapon];
@@ -673,7 +734,11 @@ function tryFire() {
     const res = castRay(o, [d.x, d.y, d.z], w.range, w.melee ? 0.25 : 0);
     const end = camera.position.clone().addScaledVector(d, res.t);
     if (res.hit) { hits.push(res.hit); puff(end, 0xb01818, 0.5); }
-    else if (res.wall) puff(end, 0xb8b0a0, 0.6);
+    else if (res.wall) {
+      const metal = res.box && res.box.kind === 'metal';
+      puff(end, metal ? 0xffc46b : 0xb8b0a0, metal ? 0.4 : 0.6);
+      if (res.box && res.box.kind !== 'neon' && !w.melee) decals.add(end, boxNormal(res.box, end));
+    }
     if (!w.melee) { ends.push([+end.x.toFixed(2), +end.y.toFixed(2), +end.z.toFixed(2)]); tracer(muzzle, end); }
   }
   send({ t: 'shoot', weapon: me.weapon, hits, ends });
@@ -1170,6 +1235,9 @@ $('ytShow').addEventListener('change', () => $('ytbox').classList.toggle('mini',
 
 $('deviceInfo').textContent = `Detected: ${DEVICE_ICON[detectedDevice]} · Using: ${DEVICE_ICON[deviceMode]} controls`;
 $('deviceSel').value = settings.device;
+$('gfxSel').value = settings.gfx;
+$('gfxInfo').textContent = `Now using: ${quality.toUpperCase()}`;
+$('gfxSel').addEventListener('change', () => { settings.gfx = $('gfxSel').value; store.set('gns-settings', settings); location.reload(); });
 $('deviceSel').addEventListener('change', () => { settings.device = $('deviceSel').value; store.set('gns-settings', settings); location.reload(); });
 // ----- auto-updater: when a new version is online, the app updates by itself -----
 let myVersion = null, updateReady = false;
@@ -1303,12 +1371,17 @@ function frame(nowMs) {
     send({ t: 'pos', seq: me.seq, x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), c: me.crouch ? 1 : 0, s: me.slideT > 0 ? 1 : 0, a: me.onGround ? 0 : 1 });
   }
   if (playing) updateHud(dt);
-  renderer.clear();
-  renderer.render(scene, camera);
-  renderer.clearDepth();
-  if (me.joined) renderer.render(vmScene, vmCamera);
+  weather.update(dt, camera.position);
+  viewModel.root.visible = viewModel.root.visible && me.joined;
+  if (post) post.render();
+  else {
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.clearDepth();
+    if (me.joined) renderer.render(vmScene, vmCamera);
+  }
   requestAnimationFrame(frame);
 }
 renderWeaponList();
 requestAnimationFrame(frame);
-window.__gns = { me, get snap() { return snap; }, avatars, undeadAvatars, camera };
+window.__gns = { me, get snap() { return snap; }, avatars, undeadAvatars, camera, decals, quality, fire: () => { firePressed = true; tryFire(); } };

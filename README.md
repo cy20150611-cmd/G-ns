@@ -4,6 +4,8 @@
 
 Free 3D online shooter for phones and computers (formerly G-ns).
 
+**Play:** https://gun-bloodshot.onrender.com
+
 ## Put it online
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/cy20150611-cmd/G-ns)
@@ -76,9 +78,17 @@ Yard, Desert Town, Neon City and Snow Forts.
 
 Put `.glb` files in `public/models/guns/` to replace the built-in guns. See the README in that folder.
 
+## Graphics
+
+- Photo-scanned PBR textures (color, normal and roughness/AO maps) and real HDR skies from [Poly Haven](https://polyhaven.com) (CC0). Each sky's sun position drives the in-game sun so shadows match.
+- Glow (bloom), anti-aliasing, bullet holes, sparks and weather (snow, dust, neon particles).
+- **Settings → Graphics:** Low (phones), High (computers), Ultra (adds ambient occlusion and 4K shadows).
+- Textures live in `public/textures/<name>/` (`diff`, `gray`, `nor`, `arm` at 1k and 512) and skies in `public/skies/`.
+
 ## How it works
 
 - `server.js`: Node.js server. One room per mode + map. Checks every shot; runs health, kills, teams, modes, bots and the undead (path-finding on a grid); stores shared gun sets.
+- `public/graphics.js`: textures, skies, post effects, bullet holes and weather.
 - `public/main.js`: menu, gun sets and the 3D first-person game in the browser, built with [three.js](https://threejs.org).
 - `public/armory.js`: the weapon, equipment and operator 3D models from the G-NS Armory.
 - `public/models.js`: 3D soldiers, undead, first-person arms and their animations; fits the armory models into the game.

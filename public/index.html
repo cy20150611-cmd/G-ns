@@ -7,8 +7,8 @@
   <meta name="description" content="Gun Bloodshot — free 3D online shooter. 110 guns, backup squads, 9 game modes. Play on phone or computer.">
   <meta property="og:title" content="Gun Bloodshot — free 3D online shooter">
   <meta property="og:description" content="110 guns, backup squads, 9 game modes, 4 maps. Download the free app for phone & computer.">
-  <meta property="og:image" content="https://g-ns.onrender.com/promo/ad-wide.png">
-  <meta property="og:url" content="https://g-ns.onrender.com/">
+  <meta property="og:image" content="https://gun-bloodshot.onrender.com/promo/ad-wide.png">
+  <meta property="og:url" content="https://gun-bloodshot.onrender.com/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#000000">
@@ -299,6 +299,14 @@
           <input type="range" id="fovS" min="60" max="100" step="1">
           <div class="label">Game sound volume: <span id="volV"></span></div>
           <input type="range" id="vol" min="0" max="1" step="0.05">
+          <div class="label">Graphics</div>
+          <div id="gfxInfo" style="font-size:14px;opacity:.85;margin-bottom:6px"></div>
+          <select id="gfxSel" class="txt" style="max-width:320px">
+            <option value="auto">Auto (phones Low, computers High)</option>
+            <option value="low">Low — fastest, for phones</option>
+            <option value="high">High — photo textures + glow</option>
+            <option value="ultra">Ultra — + ambient occlusion, sharpest shadows (strong PC)</option>
+          </select>
           <div class="label">Device</div>
           <div id="deviceInfo" style="font-size:14px;opacity:.85;margin-bottom:6px"></div>
           <select id="deviceSel" class="txt" style="max-width:320px">
