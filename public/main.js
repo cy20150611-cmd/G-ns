@@ -176,7 +176,7 @@ const currentSet = () => mySets[equipped] || mySets[0];
 let ws = null;
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  ws.onopen = () => { $('status').textContent = `Connected ✓ · ${DEVICE_ICON[deviceMode]} · Bots fill every match to 20 players`; };
+  ws.onopen = () => { if (typeof checkForUpdate === 'function') setTimeout(checkForUpdate, 500); $('status').textContent = `Connected ✓ · ${DEVICE_ICON[deviceMode]} · Bots fill every match to 20 players`; };
   ws.onclose = () => {
     $('status').textContent = 'Disconnected — reconnecting…';
     me.joined = false; me.alive = false; room = null;
@@ -957,6 +957,7 @@ function showMenu() {
   if (isTouch) { $('touch').classList.add('hidden'); touchAds = false; document.querySelectorAll('#touch .on').forEach(b => b.classList.remove('on')); }
   updatePlayButton();
   refreshRooms();
+  if (updateReady) applyUpdate();
 }
 function hideMenu() {
   playing = true;
@@ -1170,6 +1171,33 @@ $('ytShow').addEventListener('change', () => $('ytbox').classList.toggle('mini',
 $('deviceInfo').textContent = `Detected: ${DEVICE_ICON[detectedDevice]} · Using: ${DEVICE_ICON[deviceMode]} controls`;
 $('deviceSel').value = settings.device;
 $('deviceSel').addEventListener('change', () => { settings.device = $('deviceSel').value; store.set('gns-settings', settings); location.reload(); });
+// ----- auto-updater: when a new version is online, the app updates by itself -----
+let myVersion = null, updateReady = false;
+async function checkForUpdate() {
+  try {
+    const { v } = await (await fetch('/api/version', { cache: 'no-store' })).json();
+    if (!myVersion) { myVersion = v; return; }
+    if (v !== myVersion && !updateReady) {
+      updateReady = true;
+      if (!playing) applyUpdate();
+      else addFeedText('🔄 A new version of Gun Bloodshot is ready — it installs when you open the menu.');
+    }
+  } catch {}
+}
+async function applyUpdate() {
+  $('updating').classList.remove('hidden');
+  setTimeout(() => location.reload(), 2500);   // reload even if cleaning up below gets stuck
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.update().catch(() => {});
+    for (const k of await caches.keys()) await caches.delete(k);
+  } catch {}
+  setTimeout(() => location.reload(), 600);
+}
+checkForUpdate();
+setInterval(checkForUpdate, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+
 // ----- install as an app (phones and computers) -----
 let installEvt = null;
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;

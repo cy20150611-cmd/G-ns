@@ -909,10 +909,25 @@ function json(res, code, data) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
   res.end(JSON.stringify(data));
 }
+// version of the game: changes on every new deploy, so installed apps know to update
+const VERSION = (() => {
+  if (process.env.RENDER_GIT_COMMIT) return process.env.RENDER_GIT_COMMIT.slice(0, 12);
+  const crypto = require('crypto');
+  const h = crypto.createHash('sha1');
+  const walk = dir => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p); else h.update(f.name).update(fs.readFileSync(p));
+    }
+  };
+  try { walk(path.join(__dirname, 'public')); h.update(fs.readFileSync(__filename)); } catch {}
+  return h.digest('hex').slice(0, 12);
+})();
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const urlPath = decodeURIComponent(url.pathname);
 
+  if (urlPath === '/api/version') return json(res, 200, { v: VERSION });
   if (urlPath === '/api/rooms') {
     return json(res, 200, [...rooms.values()].map(r => ({ mode: r.mode, map: r.mapId, humans: r.humans.length })).filter(r => r.humans > 0));
   }
