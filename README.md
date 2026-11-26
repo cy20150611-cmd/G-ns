@@ -1,6 +1,8 @@
-# G-ns
+# Gun Bloodshot
 
-GUN GAME — an online top-down multiplayer shooter that runs in the browser.
+![Gun Bloodshot](public/promo/ad-wide.png)
+
+Free 3D online shooter for phones and computers (formerly G-ns).
 
 ## Put it online
 

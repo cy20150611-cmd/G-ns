@@ -1,5 +1,5 @@
-// G-NS app helper: always loads the newest game files, and falls back to saved copies when offline.
-const CACHE = 'gns-v1';
+// Gun Bloodshot app helper: always loads the newest game files, and falls back to saved copies when offline.
+const CACHE = 'gns-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

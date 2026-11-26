@@ -3,15 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>G-ns</title>
+  <title>Gun Bloodshot</title>
+  <meta name="description" content="Gun Bloodshot — free 3D online shooter. 110 guns, backup squads, 9 game modes. Play on phone or computer.">
+  <meta property="og:title" content="Gun Bloodshot — free 3D online shooter">
+  <meta property="og:description" content="110 guns, backup squads, 9 game modes, 4 maps. Download the free app for phone & computer.">
+  <meta property="og:image" content="https://g-ns.onrender.com/promo/ad-wide.png">
+  <meta property="og:url" content="https://g-ns.onrender.com/">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#12002e">
-  <link rel="icon" href="/icons/icon-192.png">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="/icons/icon-64.png">
   <link rel="apple-touch-icon" href="/icons/icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="G-NS">
+  <meta name="apple-mobile-web-app-title" content="Bloodshot">
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; color: #f2f2f7;
@@ -26,8 +32,10 @@
       background: linear-gradient(135deg, rgba(255,43,214,.55), rgba(77,124,255,.55) 45%, rgba(0,240,255,.45)), rgba(10,8,25,.75);
       backdrop-filter: blur(3px); }
     #menu header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; flex-wrap: wrap; }
-    .logo { font-size: 46px; font-weight: 900; letter-spacing: 4px; line-height: 1;
-      background: linear-gradient(90deg, #ffe600, #ff6b00, #ff2bd6, #00f0ff, #39ff14, #ffe600); background-size: 300% 100%;
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brandimg { width: 64px; height: 64px; border-radius: 14px; box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 6px 20px rgba(0,0,0,.5); }
+    .logo { font-size: 30px; font-weight: 900; letter-spacing: 3px; line-height: .95;
+      background: linear-gradient(90deg, #ffffff, #ff3b3b, #b30000, #ffffff); background-size: 300% 100%;
       -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite;
       filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
     @keyframes shine { to { background-position: 300% 0; } }
@@ -96,7 +104,12 @@
     .label { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; opacity: .7; margin: 12px 0 6px; font-weight: 700; }
     #msg { min-height: 20px; color: #ffe600; font-weight: 700; margin-top: 8px; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 800px) { .two { grid-template-columns: 1fr; } .logo { font-size: 34px; } }
+    @media (max-width: 800px) { .two { grid-template-columns: 1fr; } .logo { font-size: 24px; } .brandimg { width: 48px; height: 48px; } }
+    .ad { display: flex; gap: 16px; align-items: center; background: linear-gradient(120deg, #1a0000, #5a0000 55%, #b30000); border: 2px solid #ff3b3b; }
+    .ad img { width: 96px; height: 96px; border-radius: 18px; flex: none; box-shadow: 0 0 24px rgba(255,59,59,.6); }
+    .ad h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; letter-spacing: 1px; }
+    .ad p { margin: 0 0 10px; opacity: .9; font-size: 14px; }
+    .ad .dl { border: 0; border-radius: 12px; padding: 12px 22px; font-size: 17px; font-weight: 900; color: #1a0000; background: #fff; box-shadow: 0 4px 0 #8a8a8a; }
     .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
     .controls kbd { background: rgba(255,255,255,.15); border-radius: 6px; padding: 2px 8px; font-family: inherit; font-weight: 700; }
     input[type=range] { width: 100%; accent-color: #ff2bd6; }
@@ -125,6 +138,7 @@
     body.touch #hud #bottomleft { left: 50%; transform: translateX(-50%) scale(.8); bottom: 8px; }
     body.touch #hud #topbar { transform: translateX(-50%) scale(.8); top: 4px; }
     body.touch #hud #feed { display: none; }
+    body.touch #menu { backdrop-filter: none; }
     body.touch #menu header { padding: 8px 12px; }
     body.touch #menu main { padding: 4px 10px 20px; }
     body.touch nav button { padding: 8px 12px; font-size: 13px; }
@@ -182,7 +196,7 @@
   <div id="menu">
     <header>
       <div>
-        <div class="logo">G-NS</div>
+        <div class="brand"><img src="/icons/icon-192.png" alt="" class="brandimg"><div class="logo">GUN<br>BLOODSHOT</div></div>
         <div class="tag" id="status">Connecting…</div>
       </div>
       <nav id="tabs">
@@ -196,6 +210,14 @@
     <main>
       <!-- PLAY -->
       <section class="tab" id="tab-play">
+        <div class="card ad" id="appAd">
+          <img src="/icons/icon-192.png" alt="Gun Bloodshot logo">
+          <div>
+            <h2>📲 GET THE GUN BLOODSHOT APP</h2>
+            <p>Free · Phone &amp; computer · Full-screen · Its own icon on your home screen</p>
+            <button class="dl" id="adInstall">⬇ Download app</button>
+          </div>
+        </div>
         <div class="card">
           <div class="row">
             <div class="grow">
@@ -325,7 +347,7 @@
   </div>
   <div id="installHelp" class="hidden" style="position:fixed;inset:0;z-index:60;background:rgba(10,8,25,.92);display:flex;align-items:center;justify-content:center;padding:20px">
     <div class="card" style="max-width:420px;text-align:center">
-      <h3>Install G-NS</h3>
+      <h3>Install Gun Bloodshot</h3>
       <p id="installText" style="font-size:16px;line-height:1.5"></p>
       <button class="btn go" onclick="document.getElementById('installHelp').classList.add('hidden')">OK</button>
     </div>

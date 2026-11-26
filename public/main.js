@@ -1,4 +1,4 @@
-// G-ns 3D client: menu, gun sets, maps, first-person controls, shooting, HUD and networking.
+// Gun Bloodshot 3D client: menu, gun sets, maps, first-person controls, shooting, HUD and networking.
 import * as THREE from 'three';
 import { texture, skyTexture } from './textures.js';
 import { ViewModel, Avatar, loadGunModels, loadedModels, grenadeModel, buildGun } from './models.js';
@@ -1175,14 +1175,16 @@ let installEvt = null;
 const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hidden'); });
-addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); $('msg').textContent = 'Installed! Open G-NS from your home screen / desktop.'; });
+addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); $('appAd').classList.add('hidden'); $('msg').textContent = 'Installed! Open Gun Bloodshot from your home screen / desktop.'; });
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 if (!standalone && ios) $('installBtn').classList.remove('hidden');
+if (standalone) $('appAd').classList.add('hidden');
+$('adInstall').addEventListener('click', () => $('installBtn').click());
 $('installBtn').addEventListener('click', async () => {
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; return; }
   $('installText').innerHTML = ios
     ? 'On iPhone / iPad: tap the <b>Share</b> button <b>⬆</b> in Safari, then <b>Add to Home Screen</b>.'
-    : 'In Chrome or Edge: open the browser menu <b>⋮</b> and choose <b>Install G-NS</b> (or <b>Add to Home screen</b> on a phone).';
+    : 'In Chrome or Edge: open the browser menu <b>⋮</b> and choose <b>Install Gun Bloodshot</b> (or <b>Add to Home screen</b> on a phone).';
   $('installHelp').classList.remove('hidden');
 });
 renderModes(); renderMaps(); renderEquipped(); renderBuilder(); renderMySets(); renderSettings(); updatePlayButton(); refreshRooms();
