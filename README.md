@@ -17,6 +17,15 @@ npm start
 
 Open http://localhost:3000. Pick a game mode and a map in the menu. Bots fill every match up to 20 players (6 in Undead Horde).
 
+## Install as an app (phone or computer)
+
+Open the game in your browser, then:
+
+- **Android / Windows / Mac / Chromebook (Chrome or Edge):** press **⬇ Install app** in the menu (or browser menu → *Install G-NS*).
+- **iPhone / iPad (Safari):** tap **Share ⬆** → **Add to Home Screen**.
+
+It gets its own icon and opens full-screen like a normal app. The game detects your device: phones and tablets get touch controls (joystick, swipe to look, fire/aim/jump/crouch/reload/Q buttons), computers use keyboard and mouse. You can change this in **Settings → Device**.
+
 ## Controls
 
 | Action | Key |

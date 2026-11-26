@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>G-ns</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#12002e">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="G-NS">
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; color: #f2f2f7;
@@ -97,6 +105,30 @@
     #ytbox iframe { width: 100%; height: 100%; border: 0; }
     #ytbox.mini { width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
+    /* ---------- touch controls ---------- */
+    #touch { position: fixed; inset: 0; z-index: 15; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .tb { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55);
+      background: rgba(10,8,25,.35); color: #fff; font-size: 22px; font-weight: 900; touch-action: none; -webkit-tap-highlight-color: transparent; }
+    .tb.big { width: 92px; height: 92px; font-size: 34px; background: rgba(255,43,214,.35); }
+    .tb.small { width: 44px; height: 44px; font-size: 18px; }
+    .tb.down { background: rgba(255,255,255,.45); transform: scale(.94); }
+    .tb.on { background: rgba(0,240,255,.5); border-color: #00f0ff; }
+    #stickBase { position: absolute; width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+      background: rgba(255,255,255,.08); left: 40px; bottom: 40px; opacity: .55; pointer-events: none; }
+    #stickBase.on { opacity: 1; bottom: auto; }
+    #stickKnob { position: absolute; left: 40px; top: 40px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,.55); }
+    #rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #12002e; color: #fff; font-size: 22px; font-weight: 800;
+      text-align: center; padding-top: 38vh; line-height: 1.6; }
+    @media (orientation: portrait) { body.touch.ingame #rotate { display: block; } }
+    body.touch #hud #bottomright { bottom: auto; right: auto; top: 64px; left: 14px; text-align: left; transform: scale(.7); transform-origin: top left; }
+    body.touch #hud #weapons { justify-content: flex-start; }
+    body.touch #hud #bottomleft { left: 50%; transform: translateX(-50%) scale(.8); bottom: 8px; }
+    body.touch #hud #topbar { transform: translateX(-50%) scale(.8); top: 4px; }
+    body.touch #hud #feed { display: none; }
+    body.touch #menu header { padding: 8px 12px; }
+    body.touch #menu main { padding: 4px 10px 20px; }
+    body.touch nav button { padding: 8px 12px; font-size: 13px; }
+
     /* ---------- HUD ---------- */
     #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
     #crosshair { position: absolute; left: 50%; top: 50%; }
@@ -158,6 +190,7 @@
         <button data-tab="sets">🔫 Gun Sets</button>
         <button data-tab="settings">⚙️ Settings</button>
         <button data-tab="music">🎵 Music</button>
+        <button id="installBtn" class="hidden" style="background:linear-gradient(90deg,#ffe600,#ff9f1a);color:#1b1033">⬇ Install app</button>
       </nav>
     </header>
     <main>
@@ -244,7 +277,14 @@
           <input type="range" id="fovS" min="60" max="100" step="1">
           <div class="label">Game sound volume: <span id="volV"></span></div>
           <input type="range" id="vol" min="0" max="1" step="0.05">
-          <div class="label">3D gun models loaded</div>
+          <div class="label">Device</div>
+          <div id="deviceInfo" style="font-size:14px;opacity:.85;margin-bottom:6px"></div>
+          <select id="deviceSel" class="txt" style="max-width:320px">
+            <option value="auto">Auto-detect (recommended)</option>
+            <option value="computer">💻 Computer — keyboard + mouse</option>
+            <option value="phone">📱 Phone / tablet — touch controls</option>
+          </select>
+                    <div class="label">3D gun models loaded</div>
           <div id="modelsInfo" style="font-size:14px;opacity:.85"></div>
         </div>
       </section>
@@ -269,6 +309,28 @@
   </div>
 
   <div id="ytbox" class="hidden mini"></div>
+
+  <!-- touch controls (only shown on phones / tablets) -->
+  <div id="touch" class="hidden">
+    <div id="stickBase"><div id="stickKnob"></div></div>
+    <button class="tb small" data-act="menu" style="left:12px;top:12px">☰</button>
+    <button class="tb small" data-act="score" style="left:64px;top:12px">🏆</button>
+    <button class="tb big" data-act="fire" style="right:26px;bottom:110px">🔥</button>
+    <button class="tb" data-act="aim" style="right:132px;bottom:190px">🎯</button>
+    <button class="tb" data-act="jump" style="right:26px;bottom:24px">⤒</button>
+    <button class="tb" data-act="crouch" style="right:112px;bottom:24px">⤓</button>
+    <button class="tb" data-act="reload" style="right:150px;bottom:110px">R</button>
+    <button class="tb" data-act="swap" style="right:26px;bottom:230px">⇄</button>
+    <button class="tb" data-act="equip" style="right:196px;bottom:24px">Q</button>
+  </div>
+  <div id="installHelp" class="hidden" style="position:fixed;inset:0;z-index:60;background:rgba(10,8,25,.92);display:flex;align-items:center;justify-content:center;padding:20px">
+    <div class="card" style="max-width:420px;text-align:center">
+      <h3>Install G-NS</h3>
+      <p id="installText" style="font-size:16px;line-height:1.5"></p>
+      <button class="btn go" onclick="document.getElementById('installHelp').classList.add('hidden')">OK</button>
+    </div>
+  </div>
+  <div id="rotate">📱↻<br>Turn your phone sideways to play</div>
 
   <div id="hud" class="hidden">
     <div id="scope" class="hidden"></div>

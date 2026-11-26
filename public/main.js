@@ -24,7 +24,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const nowS = () => performance.now() / 1000;
 
 // ---------- settings ----------
-const settings = Object.assign({ sens: 1, fov: 75, vol: 0.8 }, store.get('gns-settings', {}));
+const settings = Object.assign({ sens: 1, fov: 75, vol: 0.8, device: 'auto' }, store.get('gns-settings', {}));
 SFX.setVolume(settings.vol);
 
 // load custom .glb gun models first (if any were added)
@@ -32,7 +32,8 @@ await Promise.race([loadGunModels(), new Promise(r => setTimeout(r, 4000))]);
 
 // ---------- renderer & scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const phone = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -49,7 +50,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
 sun.position.set(30, 55, 18);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 140 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -175,7 +176,7 @@ const currentSet = () => mySets[equipped] || mySets[0];
 let ws = null;
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-  ws.onopen = () => { $('status').textContent = 'Connected ✓ · Bots fill every match to 20 players'; };
+  ws.onopen = () => { $('status').textContent = `Connected ✓ · ${DEVICE_ICON[deviceMode]} · Bots fill every match to 20 players`; };
   ws.onclose = () => {
     $('status').textContent = 'Disconnected — reconnecting…';
     me.joined = false; me.alive = false; room = null;
@@ -373,6 +374,107 @@ document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== canvas && playing) showMenu();
 });
 
+// ---------- touch controls (phones and tablets) ----------
+// device detector: phones/tablets get touch controls, computers use keyboard + mouse
+function detectDevice() {
+  const ua = navigator.userAgent;
+  const tablet = /iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const phone = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(ua);
+  const coarse = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  return phone ? 'phone' : tablet || coarse ? 'tablet' : 'computer';
+}
+const detectedDevice = detectDevice();
+const deviceMode = settings.device && settings.device !== 'auto' ? settings.device : detectedDevice;
+const isTouch = deviceMode !== 'computer';
+window.__device = { detected: detectedDevice, used: deviceMode };
+const DEVICE_ICON = { phone: '📱 Phone', tablet: '📱 Tablet', computer: '💻 Computer' };
+const stick = { id: null, x0: 0, y0: 0, fx: 0, sx: 0 };
+const look = new Map();          // pointerId -> last x/y of fingers that turn the camera
+let touchAds = false;
+if (isTouch) {
+  document.body.classList.add('touch');
+  const ui = $('touch');
+  const knob = $('stickKnob'), base = $('stickBase');
+  const R = 60;
+  const turn = (dx, dy) => {
+    if (!me.alive) return;
+    const sens = 0.0055 * settings.sens * (fov / settings.fov);
+    me.yaw -= dx * sens;
+    me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy * sens));
+    swayX = Math.max(-0.04, Math.min(0.04, swayX - dx * 0.0004));
+  };
+  ui.addEventListener('pointerdown', e => {
+    if (!playing) return;
+    const btn = e.target.closest('[data-act]');
+    ui.setPointerCapture(e.pointerId);
+    if (btn) {
+      const a = btn.dataset.act;
+      btn.classList.add('down');
+      if (a === 'fire') { fireHeld = true; firePressed = true; look.set(e.pointerId, { x: e.clientX, y: e.clientY, btn }); }
+      else look.set(e.pointerId, { x: e.clientX, y: e.clientY, btn, noTurn: true });
+      if (a === 'aim') { touchAds = !touchAds; adsHeld = touchAds; btn.classList.toggle('on', touchAds); }
+      if (a === 'jump') keys.add('Space');
+      if (a === 'crouch') { keys.add('KeyC'); trySlide(); }
+      if (a === 'reload') startReload();
+      if (a === 'equip') useSpecial();
+      if (a === 'swap' && me.weapons.length > 1) switchWeapon(me.weapons[(me.weapons.indexOf(me.weapon) + 1) % me.weapons.length]);
+      if (a === 'menu') showMenu();
+      if (a === 'score') keys.add('Tab');
+      e.preventDefault();
+      return;
+    }
+    if (e.clientX < innerWidth * 0.42 && stick.id === null) {
+      Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, fx: 0, sx: 0 });
+      base.style.left = (e.clientX - 70) + 'px'; base.style.top = (e.clientY - 70) + 'px';
+      base.classList.add('on');
+      knob.style.transform = 'translate(0px,0px)';
+    } else {
+      look.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    e.preventDefault();
+  });
+  ui.addEventListener('pointermove', e => {
+    if (e.pointerId === stick.id) {
+      let dx = e.clientX - stick.x0, dy = e.clientY - stick.y0;
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx *= R / d; dy *= R / d; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      stick.sx = dx / R; stick.fx = -dy / R;
+      return;
+    }
+    const l = look.get(e.pointerId);
+    if (!l) return;
+    if (!l.noTurn) turn(e.clientX - l.x, e.clientY - l.y);
+    l.x = e.clientX; l.y = e.clientY;
+  });
+  const end = e => {
+    if (e.pointerId === stick.id) {
+      stick.id = null; stick.fx = stick.sx = 0;
+      base.classList.remove('on');
+    }
+    const l = look.get(e.pointerId);
+    if (l && l.btn) {
+      const a = l.btn.dataset.act;
+      l.btn.classList.remove('down');
+      if (a === 'fire') fireHeld = false;
+      if (a === 'jump') keys.delete('Space');
+      if (a === 'crouch') keys.delete('KeyC');
+      if (a === 'score') keys.delete('Tab');
+    }
+    look.delete(e.pointerId);
+  };
+  ui.addEventListener('pointerup', end);
+  ui.addEventListener('pointercancel', end);
+}
+function goFullscreen() {
+  if (!isTouch || document.fullscreenElement) return;
+  const el = document.documentElement;
+  try {
+    const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : null;
+    if (r && r.then) r.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+  } catch {}
+}
+
 // ---------- movement ----------
 function trySlide() {
   if (!me.alive || !me.onGround || me.slideT > 0) return;
@@ -428,10 +530,12 @@ let shake = 0;
 function updateMovement(dt) {
   const k = c => keys.has(c);
   const w = WEAPONS[me.weapon];
-  const fx = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
-  const sx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+  const clamp1 = v => Math.max(-1, Math.min(1, v));
+  const fx = clamp1((k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + stick.fx);
+  const sx = clamp1((k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + stick.sx);
   const ads = adsHeld && !w.melee;
-  me.sprinting = (k('ShiftLeft') || k('ShiftRight')) && fx > 0 && !ads && !me.crouch && me.slideT <= 0;
+  // on a phone, pushing the stick all the way forward makes you sprint
+  me.sprinting = (k('ShiftLeft') || k('ShiftRight') || (stick.fx > 0.92 && Math.abs(stick.sx) < 0.45)) && fx > 0 && !ads && !me.crouch && me.slideT <= 0;
   if (k('KeyC') || me.slideT > 0) { me.crouch = true; me.h = 1.2; }
   else if (me.crouch && !collides(mapBoxes, me.x, me.y, me.z, me.r, 1.8)) { me.crouch = false; me.h = 1.8; }
 
@@ -833,7 +937,7 @@ $('play').addEventListener('click', () => {
   }
   startMusicIfSaved();
   hideMenu();
-  lockPointer();
+  if (isTouch) goFullscreen(); else lockPointer();
 });
 $('rename').addEventListener('click', () => {
   const name = $('name').value.trim();
@@ -849,6 +953,8 @@ function showMenu() {
   keys.clear();
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');
+  document.body.classList.remove('ingame');
+  if (isTouch) { $('touch').classList.add('hidden'); touchAds = false; document.querySelectorAll('#touch .on').forEach(b => b.classList.remove('on')); }
   updatePlayButton();
   refreshRooms();
 }
@@ -856,6 +962,8 @@ function hideMenu() {
   playing = true;
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  if (isTouch) $('touch').classList.remove('hidden');
+  document.body.classList.add('ingame');
   $('msg').textContent = '';
 }
 
@@ -1059,6 +1167,24 @@ $('ytPlay').addEventListener('click', () => playMusic($('ytLink').value.trim()))
 $('ytStop').addEventListener('click', () => { $('ytbox').innerHTML = ''; $('ytbox').classList.add('hidden'); musicOn = false; $('ytMsg').textContent = 'Stopped.'; });
 $('ytShow').addEventListener('change', () => $('ytbox').classList.toggle('mini', !$('ytShow').checked));
 
+$('deviceInfo').textContent = `Detected: ${DEVICE_ICON[detectedDevice]} · Using: ${DEVICE_ICON[deviceMode]} controls`;
+$('deviceSel').value = settings.device;
+$('deviceSel').addEventListener('change', () => { settings.device = $('deviceSel').value; store.set('gns-settings', settings); location.reload(); });
+// ----- install as an app (phones and computers) -----
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hidden'); });
+addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); $('msg').textContent = 'Installed! Open G-NS from your home screen / desktop.'; });
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+if (!standalone && ios) $('installBtn').classList.remove('hidden');
+$('installBtn').addEventListener('click', async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; return; }
+  $('installText').innerHTML = ios
+    ? 'On iPhone / iPad: tap the <b>Share</b> button <b>⬆</b> in Safari, then <b>Add to Home Screen</b>.'
+    : 'In Chrome or Edge: open the browser menu <b>⋮</b> and choose <b>Install G-NS</b> (or <b>Add to Home screen</b> on a phone).';
+  $('installHelp').classList.remove('hidden');
+});
 renderModes(); renderMaps(); renderEquipped(); renderBuilder(); renderMySets(); renderSettings(); updatePlayButton(); refreshRooms();
 
 // ---------- main loop ----------
